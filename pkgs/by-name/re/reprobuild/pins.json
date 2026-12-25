@@ -1,10 +1,10 @@
 {
-  "version": "0.2.10",
+  "version": "0.2.36",
   "src": {
     "owner": "metacraft-labs",
     "repo": "reprobuild",
-    "rev": "064daf5b154ea6a0758ddb2dcbcbc07685216e44",
-    "hash": "sha256-0eB/K8RqrpcpsR5Kbv1QKgBzc7kRF1I8JZaXsVGI05c="
+    "rev": "37a109c4e1cf650e6eb79b11d9fadf6e49e64614",
+    "hash": "sha256-yX3J1U8U9zeexAQUSUhl/Dn3kFlMZAXyFZPsnVKXztg="
   },
   "sources": {
     "bearsslSrc": {
@@ -15,33 +15,54 @@
       "hash": "sha256-igLvQSJWDL6Gq+pXGrNMDhEl+srXfW0vyLFVh8r9GuY=",
       "fetchSubmodules": true
     },
+    "cliSpecSrc": {
+      "input": "nim-cli-spec-src",
+      "owner": "metacraft-labs",
+      "repo": "nim-cli-spec",
+      "rev": "6e0b4e78d96c4118103f2be571e1edd6ff0c938d",
+      "hash": "sha256-3/XxB8gACGgcJ9YP6HeA3mwwOl7R/b+rxUpvYjsIStQ="
+    },
     "codetracerSrc": {
       "input": "codetracer-src",
       "owner": "metacraft-labs",
       "repo": "codetracer",
-      "rev": "847c4630edfdd861306da7e35556f074caa18471",
-      "hash": "sha256-HCOEecau4qZMHJ3QrHJBvG+QKrHdT5KI6Hj1RGrzUNw="
+      "rev": "008950fa91fdd68a44f77f9c454eff5b7bf139fa",
+      "hash": "sha256-zoUpXtJicwLQjvG/CiGlFkC6BucIOsV7OKpOFflXTuA="
+    },
+    "confutilsSrc": {
+      "input": "nim-confutils-src",
+      "owner": "metacraft-labs",
+      "repo": "nim-confutils",
+      "rev": "f85c716c50f29344d9d28747632897c1ebc03ada",
+      "hash": "sha256-ruZnbDwPit3onO/aJfWMgWwEawcA0mf5dNQ7X+Fcy9s="
     },
     "ctTestRunnerSrc": {
       "input": "reprobuild-ct-test-runner-src",
       "owner": "metacraft-labs",
       "repo": "reprobuild-ct-test-runner",
-      "rev": "6827c9a01abd9c2677fb2c1ce4ac014cebc24e03",
-      "hash": "sha256-HMVirFm9MC/h5wNClI47PvS4wJO2TrrvvrkZC7Jdh3c="
+      "rev": "bb7a4b6ed4466f39292da4b819ed35a4ceb938ef",
+      "hash": "sha256-VCxi/1lCozg2kHdXm6ZMfFa+66RpODDB8Pj0xH3onkg="
     },
     "ctTraceFormatSrc": {
       "input": "ct-trace-format-src",
       "owner": "metacraft-labs",
       "repo": "codetracer-trace-format-nim",
-      "rev": "051efd22b00ec3b88676fb07755a65c5a4ca8fde",
-      "hash": "sha256-+3Q3qbwb2/EiLjzLynPGkXLXMwZBLEV8//KD/OIuAaM="
+      "rev": "31be9a10007c007af429951616c13bc275587c76",
+      "hash": "sha256-xEqzwMISwpA/JwzhSKK+TRU67Dj/F7Z8rSwOoYj/Cv4="
+    },
+    "entrypointsSrc": {
+      "input": "nim-entrypoints-src",
+      "owner": "metacraft-labs",
+      "repo": "nim-entrypoints",
+      "rev": "d7edafaa9df1c7ae77d469754a463d4a512ec928",
+      "hash": "sha256-yYOvfH+g94Fr7APdF0oYVlQiX38AWcEYXOiiqYJ+K2U="
     },
     "ioMonSrc": {
       "input": "io-mon-src",
       "owner": "metacraft-labs",
       "repo": "io-mon",
-      "rev": "1053102d159a0791e1d797bec5963315d0cfd74e",
-      "hash": "sha256-OVa1EXFDrH3sDPE+dtQSAWPoSq3PLUbyv27l7xKylQo="
+      "rev": "1365943692eedfb0699ce90e59c4602d90317561",
+      "hash": "sha256-aiIUljMFLYTTGeuXbBDSNunqBgB5u/siGdgwjf3fnfU="
     },
     "nimcryptoSrc": {
       "input": "nimcrypto-src",
@@ -54,36 +75,43 @@
       "input": "runquota-src",
       "owner": "metacraft-labs",
       "repo": "runquota",
-      "rev": "bf799831a1e7898b83765784ef513e05f75135ea",
-      "hash": "sha256-j1Dog8bWR4IOL2bfnPVivUq/R86+Zrp6ONk9dcf6sWk="
+      "rev": "83d89e581d01c96eadb157bee48cecab6aba1866",
+      "hash": "sha256-t/hgCyWNeQcL30zX1cWOnvAVVZbquE6lO05gKD6xUkw="
     },
     "shmGsetSrc": {
       "input": "nim-shm-gset-src",
       "owner": "metacraft-labs",
       "repo": "nim-shm-gset",
-      "rev": "c646982b354cb5b1fa8734f94b951a660419d75c",
-      "hash": "sha256-nO7XSWxBWrLgL8d9q1zhTcGMMjGokZKjYtX9byb9/Vk="
+      "rev": "803a4faa23f985ad9697437603436f2f784072be",
+      "hash": "sha256-lW+QEOvXoW8WvLlJmb1T6lynxQO81DyBbX71S6DsUyc="
     },
     "shmQueueSrc": {
       "input": "nim-shm-queue-src",
       "owner": "metacraft-labs",
       "repo": "nim-shm-queue",
-      "rev": "5a8e43b52fa202859658692c9f8432967f3971ea",
-      "hash": "sha256-QPYS3OJPza6M2l1FMKa+jt3+mIBHCHWGkLOb9jAKMHs="
+      "rev": "8dff4ad246ff4b15ef63ddf7d65938af3115f844",
+      "hash": "sha256-x9UKDQRIJtADZqwKJsBR2AMG2OPZWqj8ztf/xDn17v4="
     },
     "stackableHooksSrc": {
       "input": "nim-stackable-hooks-src",
       "owner": "metacraft-labs",
       "repo": "nim-stackable-hooks",
-      "rev": "2a7c5f7b0ed0351ac6136fcc99fc1b33a087ed77",
-      "hash": "sha256-hWQtUko4H+f5wXR73xYIBxatPml7Tse/iZtSAOZ9yOU="
+      "rev": "c34e3252d413361a0f250d8921e00c119d30e114",
+      "hash": "sha256-JkxyVRTcXgePfzp3VhehPRA6gc9OOJi+IhW2uxc76JU="
     },
     "testAdaptersSrc": {
       "input": "reprobuild-test-adapters-src",
       "owner": "metacraft-labs",
       "repo": "reprobuild-test-adapters",
-      "rev": "da690e4ab83f1594b620ef096484a8b4d818f1da",
-      "hash": "sha256-7QPMc8m4LqA9feek7/Lvyn1SeiiBg0VBY/33u+lqh68="
+      "rev": "c54af2e1b93ea7f2d63e738f0028d3d02b9930d9",
+      "hash": "sha256-kIQusdDkLabuBRP7SKnxv+PIlzj7c2qLkC3aSOtPhv8="
+    },
+    "testCertificatesToolsSrc": {
+      "input": "test-certificates-tools-src",
+      "owner": "metacraft-labs",
+      "repo": "test-certificates-tools",
+      "rev": "a726655886808d1062390d05c50f4fce03150eb4",
+      "hash": "sha256-QtrNpzM3rUIfreSre8T9GfNoxDxkTisoccsaYMSyo/c="
     }
   },
   "nimForkSources": {
@@ -105,8 +133,8 @@
       "input": "nim-fork-src",
       "owner": "metacraft-labs",
       "repo": "nim",
-      "rev": "f902ddcb7a29b262385645809aede76834015278",
-      "hash": "sha256-DCzEpcXr52up6f4JoyjmxfjrldqVKHVyljHN4EwDQDw="
+      "rev": "0d9a9dcf2b88c30a69ede9978481e23d2c89ce87",
+      "hash": "sha256-/q2MjuaKPi6ANRrXiXFB0A3b7Q34PuHTH84tuI9j1PA="
     },
     "nimonySrc": {
       "input": "nim-nimony-src",
@@ -133,8 +161,33 @@
       "input": "ct-trace-format-src",
       "owner": "metacraft-labs",
       "repo": "codetracer-trace-format-nim",
-      "rev": "051efd22b00ec3b88676fb07755a65c5a4ca8fde",
-      "hash": "sha256-+3Q3qbwb2/EiLjzLynPGkXLXMwZBLEV8//KD/OIuAaM="
+      "rev": "31be9a10007c007af429951616c13bc275587c76",
+      "hash": "sha256-xEqzwMISwpA/JwzhSKK+TRU67Dj/F7Z8rSwOoYj/Cv4="
     }
-  }
+  },
+  "runquotaSources": {
+    "packageCatalogSrc": {
+      "input": "runquota-package-catalog",
+      "owner": "metacraft-labs",
+      "repo": "reprobuild-packages",
+      "rev": "92100803eb827ff21d0cc48b7474fb0a65057cbd",
+      "hash": "sha256-u/ewWi29DU53yZy4wy4NLGhbb/zgeivvFq28AyFwfbs="
+    },
+    "shmLeaseSrc": {
+      "input": "nim-shm-lease",
+      "owner": "metacraft-labs",
+      "repo": "nim-shm-lease",
+      "rev": "08a3f50a391b32b053598f64c670d5232e1eb051",
+      "hash": "sha256-Jm0oyf3aT/ZJ7EixurDMBm3smLHQBRHbZOXZzJb4UPk="
+    }
+  },
+  "unusedInputs": [
+    "reprobuild-brew-packages-src",
+    "reprobuild-nix-packages-src"
+  ],
+  "unusedRunquotaInputs": [
+    "release-bearssl-src",
+    "release-nimcrypto-src",
+    "release-packaging-src"
+  ]
 }
