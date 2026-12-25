@@ -1,8 +1,8 @@
-# Synced verbatim from metacraft-labs/reprobuild v0.2.10 (064daf5b154ea6a0758ddb2dcbcbc07685216e44)
+# Synced verbatim from metacraft-labs/reprobuild v0.2.36 (37a109c4e1cf650e6eb79b11d9fadf6e49e64614)
 #   nix/pkgs/by-name/re/reprobuild/package.nix
 # by ./update.sh. Do not edit here: change it in reprobuild, release, re-run
-# ./update.sh. The default source arguments below are not used by this
-# package; ./package.nix passes every one of them from ./pins.json.
+# ./update.sh. ./package.nix passes the sources from ./pins.json, so their
+# defaults below are not used; only macosToolsSrc keeps its default.
 
 # The reprobuild build system, in nixpkgs `pkgs/by-name/` form.
 #
@@ -36,6 +36,7 @@
   fetchFromGitHub,
   just,
   makeWrapper,
+  installShellFiles,
   symlinkJoin,
   patchelf,
   python3,
@@ -50,14 +51,43 @@
   openssl,
   zstd,
   clingo,
+  # Runtime package from the same RunQuota revision as runquotaSrc. Required
+  # explicitly for standalone callPackage consumers: an absent default must
+  # not silently select an older ambient daemon without parent-death support.
+  runquotaTools,
 
   # The Nim toolchain: the metacraft-labs/nim fork (Nim 2.3.1 devel), built from
   # source. See ./nim-fork.nix for why the stock nixpkgs `nim` cannot be used.
   nimFork ? callPackage ./nim-fork.nix { },
 
+  # The flake supplies its pinned bundle. A nixpkgs-style build uses the same
+  # shared derivation from the pinned source, without depending on flake APIs.
+  macosTools ? if stdenv.isDarwin then callPackage "${macosToolsSrc}/package.nix" { } else null,
+  # This fixed evaluation-time fetch permits importing the shared recipe
+  # without import-from-derivation; the payload is the same pinned source.
+  macosToolsSrc ? builtins.fetchTarball {
+    url = "https://github.com/metacraft-labs/stackable-hooks-macos-tools/archive/1ad378d58776ec9b6cc73e1c27b8e53c15676f03.tar.gz";
+    sha256 = "sha256-l4rPNg0DzGmaNpBpCFGTM6qFAg2Og0HCA5X/yny0/R0=";
+  },
+
   # ── Sources ────────────────────────────────────────────────────────────────
-  # Every entry mirrors a `flake.lock` pin. Bump a rev and its hash together:
-  # set the hash to `lib.fakeHash`, build, and copy the `got:` line.
+  # Every entry mirrors a pin of the `flake.lock` of the commit `src` (below)
+  # names -- NOT of the tree this file sits in, whose lock moves on every
+  # sibling pin refresh -- and the flake check `nixpkgs-package-src-sync`
+  # fails when one does not (rev, and the hash where the lock records a
+  # `narHash`). The defaults change only when `src` moves; move `version`
+  # and every entry with it. The hash is that lock's `narHash`, or
+  # `nix flake prefetch --json github:<owner>/<repo>/<rev>`'s `hash`
+  # (`fetchFromGitHub` and the flake's github fetcher produce the same store
+  # path for the same revision).
+  #
+  # An entry for a source input added AFTER the `src` commit (its lock has no
+  # such node yet) mirrors this tree's `flake.lock` instead, and the check
+  # holds it to that until the next release snapshot moves `src` past it.
+  # `repro lock update` moves that lock and not this file, so `just lint`
+  # holds such an entry to it as well (scripts/check_package_nix_pending_sources.py).
+  # The metacraft-labs/nixpkgs fork must map such an input in its `pins.json`
+  # when it syncs the first release that carries it (nix/README.md).
   #
   # `src` and `version` are deliberately NOT arguments: `callPackage` fills an
   # argument from the package set whenever the set HAS that name, default or no
@@ -84,14 +114,14 @@
   stackableHooksSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "nim-stackable-hooks";
-    rev = "41ab1b987aba67e8bcc34a5945ac33e17b6418ed";
-    hash = "sha256-Lv0i9MBGkwPFfEaOxB7y9ixwt7dOvJIKj3W4R/BpyOY=";
+    rev = "75334780682e70b1adb58bf813d869e7f5df63f5";
+    hash = "sha256-3RJlICnd6npijpbB0ZnMUmPkYeKQBGFBQoamkuEg8xI=";
   },
   ctTraceFormatSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "codetracer-trace-format-nim";
-    rev = "051efd22b00ec3b88676fb07755a65c5a4ca8fde";
-    hash = "sha256-+3Q3qbwb2/EiLjzLynPGkXLXMwZBLEV8//KD/OIuAaM=";
+    rev = "31be9a10007c007af429951616c13bc275587c76";
+    hash = "sha256-xEqzwMISwpA/JwzhSKK+TRU67Dj/F7Z8rSwOoYj/Cv4=";
   },
   # THIS DEFAULT HAD DRIFTED 46 COMMITS BEHIND `flake.lock`, and the drift is
   # exactly what the "Every entry mirrors a `flake.lock` pin" note above is
@@ -103,56 +133,86 @@
   # both come from this input, so they at least agreed with each other; what
   # they disagreed with was every capture file and every other build.
   #
-  # Nothing checks this correspondence yet, so until something does: move this
-  # rev and hash whenever `io-mon-src` in flake.nix moves. The hash is the same
-  # value the lock records as `narHash` — `fetchFromGitHub` and the flake's
-  # github fetcher produce the same store path for the same revision, which is
-  # how to confirm a bump is right rather than merely well-formed.
+  # `nixpkgs-package-src-sync` now checks this correspondence against the
+  # `src` commit's lock (see the Sources header above).
   ioMonSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "io-mon";
-    rev = "e75019940be4722fcaf11f1b239de37adae54f41";
-    hash = "sha256-ZhlF06zxG00Ieaakuh0TCw1SUZv7Y9L7nwIL9k0TlZo=";
+    rev = "e05beda08343b04b3d53f008ebcd0fe7bd27d8b1";
+    hash = "sha256-GmuldVzusLd3VQB8IFNz1tptxb555r1At2+CCaKDFL8=";
   },
   shmGsetSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "nim-shm-gset";
-    rev = "c646982b354cb5b1fa8734f94b951a660419d75c";
-    hash = "sha256-nO7XSWxBWrLgL8d9q1zhTcGMMjGokZKjYtX9byb9/Vk=";
+    rev = "6333cc915689559b00f81371734783c2e894ca45";
+    hash = "sha256-DHLmzNF3ECzivASL9sfAddPRp1P8CkBhbouD9Y6kXWk=";
   },
   shmQueueSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "nim-shm-queue";
-    rev = "5a8e43b52fa202859658692c9f8432967f3971ea";
-    hash = "sha256-QPYS3OJPza6M2l1FMKa+jt3+mIBHCHWGkLOb9jAKMHs=";
+    rev = "84fd76b174d4868e703ba3d599668ee340e0b6ea";
+    hash = "sha256-ph1AMDJSXCDuvC4JH6NxSU7yXEFYz4UjJ1zW+Tj19EA=";
+  },
+  # Added after the `src` commit, so it mirrors this tree's `flake.lock`
+  # (see the Sources header).
+  cliSpecSrc ? fetchFromGitHub {
+    owner = "metacraft-labs";
+    repo = "nim-cli-spec";
+    rev = "6e0b4e78d96c4118103f2be571e1edd6ff0c938d";
+    hash = "sha256-3/XxB8gACGgcJ9YP6HeA3mwwOl7R/b+rxUpvYjsIStQ=";
+  },
+  # Added after the `src` commit too: nim-entrypoints, the `entrypoints`
+  # package (the declarative description of a program's entry points); the
+  # `compat/` shims in that repository are not part of the pin.
+  entrypointsSrc ? fetchFromGitHub {
+    owner = "metacraft-labs";
+    repo = "nim-entrypoints";
+    rev = "d7edafaa9df1c7ae77d469754a463d4a512ec928";
+    hash = "sha256-yYOvfH+g94Fr7APdF0oYVlQiX38AWcEYXOiiqYJ+K2U=";
+  },
+  # Added after the `src` commit too: confutils over a clispec description,
+  # which repro's own command line is.
+  confutilsSrc ? fetchFromGitHub {
+    owner = "metacraft-labs";
+    repo = "nim-confutils";
+    rev = "f85c716c50f29344d9d28747632897c1ebc03ada";
+    hash = "sha256-ruZnbDwPit3onO/aJfWMgWwEawcA0mf5dNQ7X+Fcy9s=";
   },
   codetracerSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "codetracer";
-    rev = "45aa9b52acde3dd2c6daae7255dbb1c0a5cc46fd";
-    hash = "sha256-oOzMNLgyTX9Y0NSmVZxkxkgyWBtYsWt9g560RgZd/+o=";
+    rev = "008950fa91fdd68a44f77f9c454eff5b7bf139fa";
+    hash = "sha256-zoUpXtJicwLQjvG/CiGlFkC6BucIOsV7OKpOFflXTuA=";
   },
   ctTestRunnerSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "reprobuild-ct-test-runner";
-    rev = "397fc59ed3e3d8f774523a6723782c535aaabe58";
-    hash = "sha256-Ndf8zh1QB1AeNb+2w0vmMP5UVzakJxj2z4Sv50FfSIQ=";
+    rev = "69167f4226e0faca4fb64cb0e913c7b49eddf853";
+    hash = "sha256-n2acAPw0rBma3KsdKagKpoMKOa2baq5F7xMLVaofIFQ=";
   },
   testAdaptersSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "reprobuild-test-adapters";
-    rev = "360cd50767e548556a0a7510d879f28c87eb3e34";
-    hash = "sha256-mj1z79GUGcOOVzADqIo9toLwM0k5xIHaLstKl4a9u64=";
+    rev = "b0fc1bcb9c2f1cb6a7fc3a558592ae7051782c24";
+    hash = "sha256-bDuj7DYj2nZtvG0em05EMy6/hK/RWIE917GHHZPq62Y=";
+  },
+  # The `test_certificates` package (test-certificates-tools): the store,
+  # note-framing and note-merge rules of the test-certificate standard, which
+  # the engine links instead of re-implementing. Source only, pure stdlib.
+  testCertificatesToolsSrc ? fetchFromGitHub {
+    owner = "metacraft-labs";
+    repo = "test-certificates-tools";
+    rev = "4b395de551d86c745d6eb8ebf7c7228df25298f5";
+    hash = "sha256-kj7SWWfs675mrVpN5iiaBenh/hiKAP68aPNTADmSwP8=";
   },
   # Source only. reprobuild compiles `runquota_client`/`_codec`/`_core`/`_ipc`/
-  # `_process`/`_protocol` out of this tree; it does not build or ship
-  # runquota's own binaries, so none of runquota's build-time dependencies
-  # (nim-shm-lease and friends) are needed here.
+  # `_process`/`_protocol` out of this tree. The separate runquotaTools package
+  # owns compilation of its binaries and their build-time dependencies.
   runquotaSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "runquota";
-    rev = "3590066e9c9dc82ca758ff2d7918f3b6f8304f35";
-    hash = "sha256-KD47AShW5Y8trE9vY4WrPtk/ot6qagq3p4vhPw/mQBU=";
+    rev = "d828b6c238c4cd7faf531ed9fcb18b647b94ecdf";
+    hash = "sha256-k4QPJCnkmTy3MuQxVlSGqT4paPVAjt18a5eTfWYTeTk=";
   },
 }:
 let
@@ -204,13 +264,19 @@ stdenv.mkDerivation (finalAttrs: {
   # forbids. reprobuild's flake overrides it with the value it parses from the
   # nimble manifest, and `checks.nixpkgs-package-version-sync` fails the build
   # if this literal and the manifest disagree, so the two cannot drift silently.
-  version = "0.1.3";
+  version = "0.2.36";
 
+  # The default source: a published commit whose `reprobuild.nimble` carries
+  # `version` above and whose `flake.lock` pins the `*Src` defaults above
+  # (`nixpkgs-package-src-sync` checks both, fetching this commit by its
+  # hash). Move all three together (reprobuild's flake overrides it with its
+  # own tree; the metacraft-labs/nixpkgs fork overrides it with the release
+  # tag, see nix/README.md).
   src = fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "reprobuild";
-    rev = "f314140067a25fe53acc199481fb115aa1c6be7b";
-    hash = "sha256-CLNxSZCVI1Qj8ggpKzgh4ytUeT0Q47XKMbFjsDZsh5E=";
+    rev = "a650b2034947eba87c809b1a7c9169f489aebd24";
+    hash = "sha256-zHTZG97beP+AU5VSDYEroPZWBRackTvHMZHVCMnO0p4=";
   };
 
   strictDeps = true;
@@ -220,6 +286,8 @@ stdenv.mkDerivation (finalAttrs: {
     just
     python3 # scripts/build_apps.sh stages the Nix daemon through Python.
     makeWrapper
+    # installShellCompletion, for repro's completion scripts (postInstall).
+    installShellFiles
     nimFork
     # Spec-Implementation M2a: clingo is the ASP solver reprobuild's
     # repro_solver lib binds against. The CLI tool is used by smoke tests and
@@ -255,6 +323,12 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   env = {
+    # The package runs no test, so it writes no test-helper dependency
+    # lists (scripts/build_apps.sh's named mode; ReproOS Add-On Mode spec
+    # §13 decision 65). Tests that would run its build/bin helpers refuse
+    # them without a list, so nothing relies on one being here.
+    REPRO_BUILD_APPS_HELPER_DEPS = "none";
+    STACKABLE_HOOKS_BUILT_TOOLS_DIR = if stdenv.isDarwin then "${macosTools}" else "";
     BLAKE3_PREFIX = "${blake3Prefix}";
     NIMCRYPTO_SRC = "${nimcryptoSrc}";
     BEARSSL_SRC = "${bearsslSrc}";
@@ -263,6 +337,9 @@ stdenv.mkDerivation (finalAttrs: {
     IO_MON_SRC = "${ioMonSrc}/src";
     SHM_GSET_SRC = "${shmGsetSrc}/src";
     SHM_QUEUE_SRC = "${shmQueueSrc}/src";
+    CLI_SPEC_SRC = "${cliSpecSrc}/src";
+    ENTRYPOINTS_SRC = "${entrypointsSrc}/src";
+    CONFUTILS_SRC = "${confutilsSrc}";
     # Tier 3 of `config.nims`'s incremental-test-seam resolution, and the tier
     # this build has always needed. It runs in a pure sandbox with no
     # `../codetracer` in reach, so before this variable existed the packaged
@@ -274,8 +351,25 @@ stdenv.mkDerivation (finalAttrs: {
     CODETRACER_PINNED_SRC = "${codetracerSrc}/src";
     REPRO_CT_TEST_RUNNER_SRC = "${ctTestRunnerSrc}";
     REPRO_TEST_ADAPTERS_SRC = "${testAdaptersSrc}/src";
+    TEST_CERTIFICATES_TOOLS_SRC = "${testCertificatesToolsSrc}/src";
     REPROBUILD_USE_SYSTEM_HASH_LIBS = "1";
     RUNQUOTA_SRC = "${runquotaSrc}";
+    # config.nims's `-L`/rpath for the `-d:ssl` edges. Without it, a macOS
+    # build (no sandbox) fell through to the `/nix/store/*-openssl-*` glob
+    # and linked whichever OpenSSL sorted first -- one this derivation never
+    # named, so the reference scan missed it and the cached package failed
+    # on every other machine (`dyld: Library not loaded: …-openssl-3.4.3`).
+    OPENSSL_LIBDIR = "${openssl.out}/lib";
+    # The same holds for the two libraries `repro` dlopen()s by leaf name.
+    # `scripts/build_apps.sh` turns these prefixes into link-time rpaths, and
+    # unset it falls back to the first `/nix/store/*-clingo-*` and to
+    # Homebrew's zstd: darwin builds are not sandboxed, so which one wins
+    # depended on the builder (a second clingo outside the closure; two
+    # OpenSSLs and Homebrew rpaths in one process). Both scripts now refuse
+    # to build here without them, and `scripts/audit_macho_runtime.sh` rejects
+    # any installed LC_RPATH outside the closure.
+    ZSTD_PREFIX = "${zstd.out}";
+    CLINGO_PREFIX = "${clingo}";
     SQLITE_PREFIX = "${sqlite.out}";
     XXHASH_PREFIX = "${xxhash}";
   };
@@ -343,20 +437,82 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
+  # Shell completion for Bash, Zsh and Fish, under $out/share where Nix-managed
+  # shells find a profile's completions without setup: bash-completion and
+  # fish through XDG_DATA_DIRS, zsh through `programs.zsh.enableCompletion`.
+  # The scripts are printed by the binary just installed, so they always match
+  # it; nixpkgs' documented pattern
+  # (https://nixos.org/manual/nixpkgs/stable/#installshellfiles). This runs
+  # before postFixup wraps the binaries, in the build sandbox (HOME is
+  # /homeless-shelter, no daemon): `repro completion` only prints. The
+  # scripts are written to files first so a failing or empty `completion`
+  # fails the build here instead of installing an empty script. A cross build
+  # cannot run the host binary and installs no completion.
+  postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
+    for shell in bash zsh fish; do
+      "$out/bin/repro" completion "$shell" > "$TMPDIR/repro-completion.$shell"
+      grep -q __complete "$TMPDIR/repro-completion.$shell" || {
+        echo "repro completion $shell printed no script that calls repro __complete" >&2
+        exit 1
+      }
+    done
+    # `--name repro` for Bash: `--cmd` alone would name it repro.bash, and the
+    # unsuffixed name is the one every bash-completion 2.x loads and the one
+    # `repro hooks ensure --shell-autocomplete` looks for in a Nix profile
+    # before it adds a second, per-user registration.
+    installShellCompletion --cmd repro \
+      --bash --name repro "$TMPDIR/repro-completion.bash" \
+      --zsh "$TMPDIR/repro-completion.zsh" \
+      --fish "$TMPDIR/repro-completion.fish"
+  '';
+
   # Installed entry points span ordinary linked libraries and bare leaf-name
   # dlopen()s (notably zstd and clingo). Normal fixup only retains paths visible
   # from link dependencies, so restore the full runtime family for every
   # installed ELF/Mach-O role. Linux uses a transitive DT_RPATH; Darwin needs
   # one LC_RPATH load command per directory and valid install IDs for every
   # installed dylib.
+  #
+  # The Linux monitor shim is the exception: it gets NO search path at all.
+  # It is LD_PRELOADed into every monitored process, it needs only the C
+  # runtime that process already has (DT_NEEDED libc.so.6 and the loader),
+  # and it interposes dlopen(). glibc attributes a dlopen to the object
+  # whose code calls the real dlopen, which is the shim, and searches that
+  # object's DT_RPATH (dlopen(3) and ld.so(8):
+  # https://man7.org/linux/man-pages/man3/dlopen.3.html,
+  # https://man7.org/linux/man-pages/man8/ld.so.8.html). io-mon's
+  # wrapper resolves a bare soname against the CALLER's search path first,
+  # but on a miss it hands the soname to glibc unchanged, which then also
+  # searches the shim's DT_RPATH. With the engine's runtime family there
+  # (zstd, sqlite, openssl, blake3, xxhash, clingo), a monitored program
+  # that cannot find libzstd.so.1 unmonitored found the engine's copy
+  # under the monitor: the monitor changed which libraries the program
+  # loads. Measured 2026-11-20 with reprobuild 0.2.24's packaged shim: a
+  # probe built without libzstd in its RUNPATH loaded
+  # `<zstd>/lib/libzstd.so.1` "RPATH from file librepro_monitor_shim.so"
+  # under `repro test`, and failed to load it with the same shim stripped
+  # of its DT_RPATH.
   postFixup = ''
     ${lib.optionalString stdenv.hostPlatform.isLinux ''
       for b in "$out"/bin/* "$out"/lib/*; do
+        case "$(basename "$b")" in
+          librepro_monitor_shim.so)
+            ${patchelf}/bin/patchelf --remove-rpath "$b"
+            continue
+            ;;
+        esac
         if orig=$(${patchelf}/bin/patchelf --print-rpath "$b" 2>/dev/null); then
           ${patchelf}/bin/patchelf --force-rpath \
             --set-rpath "$orig''${orig:+:}${runtimeLibraryPath}" "$b"
         fi
       done
+      # Fail the build rather than publish a shim that changes library
+      # resolution in the programs it monitors.
+      shim="$out/lib/librepro_monitor_shim.so"
+      if [ -e "$shim" ] && [ -n "$(${patchelf}/bin/patchelf --print-rpath "$shim")" ]; then
+        echo "error: $shim carries a library search path; it must carry none" >&2
+        exit 1
+      fi
     ''}
 
     ${lib.optionalString stdenv.hostPlatform.isDarwin ''
@@ -385,13 +541,23 @@ stdenv.mkDerivation (finalAttrs: {
     # wrappers because arbitrary user build actions inherit the wrapper
     # environment.
     #
-    # THE NAME LIST IS A CONTRACT. `runtime_contract.ReprobuildWrapperVariables`
-    # re-derives it and `t_packaging_wrapper_vars_match_flake.nim` fails if the
-    # two disagree, because a `--set-default` the native packaging layer does
-    # not know about produces a working Nix build and a `.deb` whose binary dies
-    # on the user's machine.
+    # THE NAME LIST IS A CONTRACT. The native packaging layer shares
+    # `ReprobuildWrapperVariables`; `ReprobuildNixRuntimeToolVariables` adds the
+    # two RunQuota executables supplied only by the Nix runtime closure.
+    # `t_packaging_wrapper_vars_match_flake.nim` checks both, so common source
+    # defaults cannot drift and native wrappers never name unbundled tools.
+    #
+    # THE GRAPH HELPER IMAGE IS NOT WRAPPED. `bin/reprobuild-helper` is never
+    # typed by a user: the engine runs it (from beside its own image, see
+    # `graphHelperImagePath` in `libs/repro_core/src/repro_core/cli_images.nim`)
+    # as the argv of the build graph's own helper actions, in place of the
+    # engine image it used to run there. The engine named its UNWRAPPED image
+    # (`.reprobuild-wrapped`, its `getAppFilename()`) for those actions, so the
+    # helper runs unwrapped too: same environment as before, no wrapper shell
+    # in the action's process tree. Asserted below.
     for b in "$out"/bin/*; do
       test -x "$b" || continue
+      [ "$(basename "$b")" = reprobuild-helper ] && continue
       wrapProgram "$b" \
         --set-default REPROBUILD_RUNTIME_LIBRARY_PATH ${runtimeLibraryPath} \
         --set-default REPROBUILD_SOURCE_ROOT ${finalAttrs.src} \
@@ -403,12 +569,18 @@ stdenv.mkDerivation (finalAttrs: {
         --set-default IO_MON_SRC ${ioMonSrc}/src \
         --set-default SHM_GSET_SRC ${shmGsetSrc}/src \
         --set-default SHM_QUEUE_SRC ${shmQueueSrc}/src \
+        --set-default CLI_SPEC_SRC ${cliSpecSrc}/src \
+        --set-default ENTRYPOINTS_SRC ${entrypointsSrc}/src \
+        --set-default CONFUTILS_SRC ${confutilsSrc} \
         --set-default CODETRACER_PINNED_SRC ${codetracerSrc}/src \
         --set-default REPRO_CT_TEST_RUNNER_SRC ${ctTestRunnerSrc} \
         --set-default REPRO_TEST_ADAPTERS_SRC ${testAdaptersSrc}/src \
+        --set-default TEST_CERTIFICATES_TOOLS_SRC ${testCertificatesToolsSrc}/src \
         --set-default REPROBUILD_USE_SYSTEM_HASH_LIBS 1 \
         --set-default REPROBUILD_NIX_DAEMON_BIN "$out/libexec/reprobuild-nix-daemon" \
         --set-default RUNQUOTA_SRC ${runquotaSrc} \
+        --set-default RUNQUOTAD_BIN ${runquotaTools}/bin/runquotad \
+        --set-default RUNQUOTA_BIN ${runquotaTools}/bin/runquota \
         --set-default SQLITE_PREFIX ${sqlite.out} \
         --set-default XXHASH_PREFIX ${xxhash} \
         --set-default CLINGO_PREFIX ${clingo} \
@@ -470,6 +642,17 @@ stdenv.mkDerivation (finalAttrs: {
     ln -sfn "$out/bin/.repro-wrapped" "$out/libexec/reprobuild/repro"
     ln -sfn "$out/bin/.reprobuild-wrapped" \
       "$out/libexec/reprobuild/reprobuild"
+    # The engine's graph helper image ships beside the engine wherever the
+    # engine is, and unwrapped (see the wrapProgram loop): the engine refuses
+    # to run the build graph's helper commands itself when it is missing.
+    test -x "$out/bin/reprobuild-helper" && \
+      ! test -e "$out/bin/.reprobuild-helper-wrapped" || {
+        echo "expected an unwrapped $out/bin/reprobuild-helper beside the" \
+             "engine; it is missing or was wrapped" >&2
+        exit 1
+      }
+    ln -sfn "$out/bin/reprobuild-helper" \
+      "$out/libexec/reprobuild/reprobuild-helper"
   '';
 
   # Exposed so a consumer that has to compile against the SAME prefixes this
@@ -485,18 +668,39 @@ stdenv.mkDerivation (finalAttrs: {
       runtimeLibraryPath
       nimFork
       ;
+    # The source arguments as given, read back by the flake check
+    # `nixpkgs-package-src-sync` to compare the defaults with `flake.lock`.
+    sources = {
+      inherit
+        nimcryptoSrc
+        bearsslSrc
+        stackableHooksSrc
+        ctTraceFormatSrc
+        ioMonSrc
+        shmGsetSrc
+        shmQueueSrc
+        cliSpecSrc
+        entrypointsSrc
+        confutilsSrc
+        codetracerSrc
+        ctTestRunnerSrc
+        testAdaptersSrc
+        testCertificatesToolsSrc
+        runquotaSrc
+        ;
+    };
   };
 
   meta = {
     description = "Reprobuild build system";
     homepage = "https://github.com/metacraft-labs/reprobuild";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "repro";
     maintainers = [ ];
+    # nixpkgs 26.11 dropped x86_64-darwin (see flake.nix `systems`).
     platforms = [
       "x86_64-linux"
       "aarch64-linux"
-      "x86_64-darwin"
       "aarch64-darwin"
     ];
   };
