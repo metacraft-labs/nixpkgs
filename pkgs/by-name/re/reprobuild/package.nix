@@ -8,9 +8,13 @@
 #   reprobuild.nix, nim-fork.nix
 #                 the recipe, copied verbatim from the release tag
 #                 (nix/pkgs/by-name/re/reprobuild/ in reprobuild);
+#   runquota-tools.nix
+#                 the RunQuota client and daemon of the revision the release pins;
+#   pcre.nix      PCRE 8.45 for the Nim fork, which nixpkgs no longer has;
 #   pins.json     the release tag and every source it builds from, taken from
-#                 the tag's flake.lock, with fixed-output hashes;
-#   update.sh     regenerates the three files above for a release.
+#                 the tag's flake.lock (and RunQuota's), with fixed-output hashes;
+#   update.sh     regenerates reprobuild.nix, nim-fork.nix and pins.json for a
+#                 release.
 #
 # To update: `pkgs/by-name/re/reprobuild/update.sh [VERSION]`, then build.
 #
@@ -43,11 +47,21 @@ let
       fetchSubmodules = pin.fetchSubmodules or false;
     };
 
-  nimFork = callPackage ./nim-fork.nix (lib.mapAttrs (_: fetchPin) pins.nimForkSources);
+  nimFork = callPackage ./nim-fork.nix (
+    lib.mapAttrs (_: fetchPin) pins.nimForkSources // { pcre = callPackage ./pcre.nix { }; }
+  );
+
+  runquotaTools = callPackage ./runquota-tools.nix (
+    lib.mapAttrs (_: fetchPin) pins.runquotaSources
+    // {
+      runquotaSrc = fetchPin pins.sources.runquotaSrc;
+      runquotaRev = pins.sources.runquotaSrc.rev;
+    }
+  );
 in
 (callPackage ./reprobuild.nix (
   {
-    inherit nimFork;
+    inherit nimFork runquotaTools;
   }
   // lib.mapAttrs (_: fetchPin) pins.sources
 )).overrideAttrs
@@ -71,6 +85,10 @@ in
       # The traditional dialect works with every glibc; a later flag wins.
       env =
         previousAttrs.env
+        // {
+          # Recorded in the binaries; the build sandbox has no .git to ask.
+          REPROBUILD_SOURCE_REVISION = pins.src.rev;
+        }
         // lib.optionalAttrs (stdenv.hostPlatform.isLinux && stdenv.hostPlatform.isx86) {
           NIX_CFLAGS_COMPILE = toString [
             (previousAttrs.env.NIX_CFLAGS_COMPILE or "")
@@ -116,6 +134,7 @@ in
       '';
 
       passthru = previousAttrs.passthru // {
+        inherit runquotaTools;
         updateScript = ./update.sh;
       };
 
