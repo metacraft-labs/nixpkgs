@@ -1,0 +1,69 @@
+# Move the packages listed in channels.json's "followReleases" to their newest
+# published release: run the package's update.sh on the `metacraft` series,
+# build and smoke-test the result, and push it to `metacraft` only when green.
+# The daily channel sync (sync-channels.yml, two hours later) then builds it on
+# every channel and system before it reaches users. See README.md.
+name: Follow releases
+
+on:
+  schedule:
+    - cron: "23 2 * * *" # daily, 02:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: follow-releases
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
+        run: |
+          packages=$(jq -ce '.followReleases // []' channels.json)
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  plan-failed:
+    needs: plan
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "Could not read \`followReleases\` from \`channels.json\`. No package was updated."
+            echo
+            echo "Run: $RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          scripts/issue.sh open "Release update failed: plan" "$RUNNER_TEMP/body.md"
+
+  follow:
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    strategy:
+      fail-fast: false
+      # One at a time: each package's push moves the branch the next one starts
+      # from.
+      max-parallel: 1
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/follow-release.yml
+    with:
+      package: ${{ matrix.package }}
+    secrets:
+      CHANNEL_PUSH_KEY: ${{ secrets.CHANNEL_PUSH_KEY }}

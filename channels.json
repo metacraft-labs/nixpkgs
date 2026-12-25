@@ -2,6 +2,7 @@
   "series": "metacraft",
   "seriesTracks": "nixos-unstable",
   "branchSuffix": "-metacraft",
+  "followReleases": ["reprobuild"],
   "legacyBranches": { "publish": false, "until": "2026-10-17" },
   "runners": {
     "x86_64-linux": "ubuntu-latest",

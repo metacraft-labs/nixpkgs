@@ -1,0 +1,128 @@
+# One package: update to the newest published release -> build and smoke-test ->
+# push to `metacraft`. Called once per package by follow-releases.yml. The push
+# is a separate job so that the deploy key is never on the machine that builds.
+name: Follow one package's releases
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+    secrets:
+      CHANNEL_PUSH_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      changed: ${{ steps.follow.outputs.changed }}
+      series_head: ${{ steps.follow.outputs.series_head }}
+      result_sha: ${{ steps.follow.outputs.result_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Allow unprivileged user namespaces
+        # As in sync-channel.yml: needed by FHS-wrapped packages.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            max-jobs = auto
+            cores = 0
+      - name: Test the follow scripts
+        run: scripts/test-follow.sh
+      - id: follow
+        run: scripts/sync.sh follow "$PACKAGE"
+        env:
+          PACKAGE: ${{ inputs.package }}
+      - name: Build and smoke-test
+        if: steps.follow.outputs.changed == 'true'
+        run: scripts/sync.sh build x86_64-linux
+        env:
+          UPSTREAM_SHA: ${{ steps.follow.outputs.series_head }}
+          REQUIRE_BUILT: ${{ inputs.package }}
+      - if: steps.follow.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: follow-${{ inputs.package }}
+          path: ${{ runner.temp }}/series.bundle
+          retention-days: 7
+
+  push:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: follow-${{ inputs.package }}
+          path: ${{ runner.temp }}/follow
+      - name: Push credentials
+        env:
+          KEY: ${{ secrets.CHANNEL_PUSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/channel_push_key
+          chmod 600 ~/.ssh/channel_push_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/channel_push_key -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
+      - id: push
+        run: scripts/sync.sh push-series
+        env:
+          PACKAGE: ${{ inputs.package }}
+          BUNDLE: ${{ runner.temp }}/follow/series.bundle
+          SERIES_HEAD: ${{ needs.update.outputs.series_head }}
+          RESULT_SHA: ${{ needs.update.outputs.result_sha }}
+
+  report:
+    needs: [update, push]
+    # A job that ran out of time counts as cancelled, not failed, and must be
+    # reported too.
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      PACKAGE: ${{ inputs.package }}
+      GH_TOKEN: ${{ github.token }}
+      TITLE: "Release update failed: ${{ inputs.package }}"
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open or update the failure issue
+        if: >-
+          needs.update.result != 'success' ||
+          (needs.push.result != 'success' && needs.push.result != 'skipped')
+        run: |
+          {
+            echo "\`$PACKAGE\` could not be moved to its newest published release."
+            echo "\`metacraft\` was **not** changed; the channels keep the version they have."
+            echo
+            echo "Usual cause: the release added a source input that \`pins.json\` does not"
+            echo "map yet. The log names it."
+            echo
+            echo "Run: $RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          scripts/issue.sh open "$TITLE" "$RUNNER_TEMP/body.md"
+      - name: Close a resolved failure issue
+        # Not when the push stood back for somebody else's: nothing is resolved.
+        if: >-
+          needs.update.result == 'success' &&
+          (needs.update.outputs.changed == 'false' || needs.push.outputs.pushed == 'true')
+        run: scripts/issue.sh close "$TITLE" "Resolved by $RUN_URL"

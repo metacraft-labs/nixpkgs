@@ -11,6 +11,11 @@
 #   sync.sh verify  <channel> <system>
 #                                install from the published branch and smoke-test
 #
+# and, driven by .github/workflows/follow-releases.yml:
+#   sync.sh follow <package>     commit <package>'s newest published release on
+#                                top of the series (then: sync.sh build)
+#   sync.sh push-series          push that commit to the series branch
+#
 # The carried series is the commits of the `metacraft` branch that are not in
 # upstream NixOS/nixpkgs (see README.md). It may only touch pkgs/by-name/.
 #
@@ -265,6 +270,11 @@ cmd_build() {
     printf 'Build failed on %s: %s\n' "$system" "${failed[*]}" >"${RUNNER_TEMP:-/tmp}/failure.md"
     die "build failed on $system: ${failed[*]}"
   fi
+  # Skipping an unavailable package is right for a channel sync, but a run that
+  # exists to build one package must not pass without having built it.
+  if [[ -n "${REQUIRE_BUILT:-}" && " ${built[*]-} " != *" $REQUIRE_BUILT="* ]]; then
+    die "$REQUIRE_BUILT was not built on $system (marked broken, or not available there)"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -368,6 +378,107 @@ cmd_publish() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+package_dir() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9_-]+$ ]] || die "not a package name: '$1'"
+  echo "pkgs/by-name/${1:0:2}/$1"
+}
+
+# Refuses a `result` whose commit touches anything but the package's directory.
+# --no-renames, so that moving a file into the directory shows its old path too.
+only_package_changed() {
+  local dir=$1 outside index
+  outside=$(git_in diff-tree -r --no-renames --name-only result^ result -- . ":(exclude,literal)$dir") ||
+    die "cannot compare result with its parent"
+  [[ -z "$outside" ]] || die "the update changed files outside $dir: $outside"
+  # A list of files cannot show an empty directory or a malformed entry. So also
+  # rebuild the tree, the parent's with only this directory replaced, and compare.
+  index=$(git_in rev-parse --absolute-git-dir)/only-package-index
+  rm -f "$index"
+  GIT_INDEX_FILE=$index git_in read-tree result^
+  GIT_INDEX_FILE=$index git_in rm -rfq --cached --ignore-unmatch -- "$dir"
+  GIT_INDEX_FILE=$index git_in read-tree --prefix="$dir/" "result:$dir" || die "result has no $dir"
+  [[ "$(GIT_INDEX_FILE=$index git_in write-tree)" == "$(git_in rev-parse 'result^{tree}')" ]] ||
+    die "the update changed the tree outside $dir"
+}
+
+# Put the newest published release of one package on top of the series, using
+# the package's own update.sh. Leaves the tree in $WORK and the commit in
+# $BUNDLE. With UPSTREAM_SHA=<series_head> and REQUIRE_BUILT=<package>,
+# `sync.sh build` then builds and smoke-tests exactly the package that moved.
+# The update.sh of a followed package takes a version, and prints the newest
+# published one for `--print-latest`.
+cmd_follow() {
+  local attr=$1 dir head old new got result_sha
+  dir=$(package_dir "$attr")
+  head=$(remote_sha "refs/heads/$SERIES_BRANCH")
+  [[ -n "$head" ]] || die "cannot read $SERIES_BRANCH of $FORK"
+  init_work
+  git_in fetch -q --no-tags --depth=1 origin "$head"
+  git_in checkout -q -B result "$head"
+  [[ -x "$WORK/$dir/update.sh" ]] || die "$attr has no $dir/update.sh to follow releases with"
+
+  package_version() { nix eval --impure --raw --file "$WORK" "$attr.version"; }
+  # Its nix-shell shebang needs <nixpkgs>, which a fresh runner does not have:
+  # use the tree being updated.
+  update() { NIX_PATH="nixpkgs=$WORK" "$WORK/$dir/update.sh" "$@"; }
+  old=$(package_version)
+  new=$(update --print-latest)
+  [[ "$new" =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "$attr's newest release is not a version: '$new'"
+  out "series_head=$head"
+  if [[ "$new" == "$old" ]]; then
+    echo "$attr is at its newest published release, $old" | summary
+    out "changed=false"
+    return 0
+  fi
+  # "Latest" on GitHub can be an older line's patch release. Never go back.
+  if [[ "$(printf '%s\n' "$old" "$new" | sort -V | tail -n1)" != "$new" ]]; then
+    echo "::notice::$attr: the latest release $new is older than the packaged $old; left as is"
+    out "changed=false"
+    return 0
+  fi
+  update "$new"
+  got=$(package_version)
+  [[ "$got" == "$new" ]] || die "$attr's update.sh $new left the package at $got"
+  git_in add -A
+  git_in commit -q -m "$attr: $old -> $new"
+  only_package_changed "$dir"
+  result_sha=$(git_in rev-parse result)
+  git_in bundle create -q "$BUNDLE" refs/heads/result "^$head"
+  out "result_sha=$result_sha"
+  out "changed=true"
+  echo "$attr: $old -> $new, \`$result_sha\` on \`$head\`" | summary
+}
+
+# A plain fast-forward push: if the series branch moved since `follow` read it,
+# the push is refused and the next run starts from the new tip. The commit comes
+# from the job that ran the package's code, so it is checked again here, where
+# the push key is; PACKAGE must come from the workflow's input, not that job.
+cmd_push_series() {
+  : "${PACKAGE:?}" "${SERIES_HEAD:?}" "${RESULT_SHA:?}"
+  local dir
+  dir=$(package_dir "$PACKAGE")
+  # Git takes options where it takes a commit.
+  [[ "$SERIES_HEAD" =~ ^[0-9a-f]{40}$ && "$RESULT_SHA" =~ ^[0-9a-f]{40}$ ]] || die "not commit ids: '$SERIES_HEAD' '$RESULT_SHA'"
+  # Git also fetches from a directory, with the settings it finds there.
+  [[ -f "$BUNDLE" && ! -L "$BUNDLE" ]] || die "$BUNDLE is not a file"
+  init_work
+  git_in fetch -q --no-tags --depth=1 origin "$SERIES_HEAD"
+  git_in -c fetch.fsckObjects=true fetch -q "$BUNDLE" "refs/heads/result:refs/heads/result"
+  [[ "$(git_in rev-parse result)" == "$RESULT_SHA" ]] || die "bundle does not hold $RESULT_SHA"
+  [[ "$(git_in rev-parse result^@)" == "$SERIES_HEAD" ]] || die "$RESULT_SHA is not one commit on $SERIES_HEAD"
+  only_package_changed "$dir"
+  if [[ "$(remote_sha "refs/heads/$SERIES_BRANCH")" != "$SERIES_HEAD" ]]; then
+    echo "::warning::$SERIES_BRANCH moved during the run; the next run retries"
+    out "pushed=false"
+    return 0
+  fi
+  git_in remote set-url --push origin "${PUSH_URL:-git@github.com:$FORK.git}"
+  git_in push origin "$RESULT_SHA:refs/heads/$SERIES_BRANCH"
+  out "pushed=true"
+  echo "moved $SERIES_BRANCH to \`$RESULT_SHA\`" | summary
+}
+
 case "${1:-}" in
   plan) cmd_plan ;;
   rebase) cmd_rebase "$2" ;;
@@ -375,5 +486,7 @@ case "${1:-}" in
   build) cmd_build "$2" ;;
   publish) cmd_publish "$2" ;;
   verify) cmd_verify "$2" "$3" ;;
-  *) die "usage: $0 plan|rebase <channel>|checkout|build <system>|publish <channel>|verify <channel> <system>" ;;
+  follow) cmd_follow "$2" ;;
+  push-series) cmd_push_series ;;
+  *) die "usage: $0 plan|rebase <channel>|checkout|build <system>|publish <channel>|verify <channel> <system>|follow <package>|push-series" ;;
 esac

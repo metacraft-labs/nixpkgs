@@ -48,7 +48,7 @@ jobs:
       changed: ${{ steps.rebase.outputs.changed }}
       systems: ${{ steps.systems.outputs.systems }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: rebase
         run: scripts/sync.sh rebase "${{ inputs.channel }}"
       - id: systems
@@ -57,13 +57,13 @@ jobs:
             '.runners as $r | .channels[] | select(.name == $c)
              | [.systems[] | {system: ., runner: $r[.]}]' channels.json)
           echo "systems=$systems" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: series-${{ inputs.channel }}
           path: ${{ runner.temp }}/series.bundle
           retention-days: 7
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failure-rebase-${{ inputs.channel }}
           path: ${{ runner.temp }}/failure.md
@@ -82,7 +82,7 @@ jobs:
       UPSTREAM_SHA: ${{ needs.rebase.outputs.upstream_sha }}
       RESULT_SHA: ${{ needs.rebase.outputs.result_sha }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Free disk space
         if: runner.os == 'Linux'
         run: |
@@ -93,20 +93,20 @@ jobs:
         # and so every FHS-wrapped package (codetracer's AppImage wrapper).
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
             max-jobs = auto
             cores = 0
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: series-${{ inputs.channel }}
           path: ${{ runner.temp }}
       - run: scripts/sync.sh checkout
       - run: scripts/sync.sh build "${{ matrix.system }}"
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failure-build-${{ inputs.channel }}-${{ matrix.system }}
           path: ${{ runner.temp }}/failure.md
@@ -121,8 +121,8 @@ jobs:
       OLD_SHA: ${{ needs.rebase.outputs.old_sha }}
       LEGACY_OLD_SHA: ${{ needs.rebase.outputs.legacy_old_sha }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: series-${{ inputs.channel }}
           path: ${{ runner.temp }}
@@ -157,7 +157,7 @@ jobs:
       UPSTREAM_SHA: ${{ needs.rebase.outputs.upstream_sha }}
       RESULT_SHA: ${{ needs.rebase.outputs.result_sha }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Free disk space
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -166,20 +166,20 @@ jobs:
         # and so every FHS-wrapped package (codetracer's AppImage wrapper).
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
             max-jobs = auto
             cores = 0
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: series-${{ inputs.channel }}
           path: ${{ runner.temp }}
       - run: scripts/sync.sh checkout
       - run: scripts/sync.sh verify "${{ inputs.channel }}" "${{ matrix.system }}"
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failure-verify-${{ inputs.channel }}-${{ matrix.system }}
           path: ${{ runner.temp }}/failure.md
@@ -190,8 +190,8 @@ jobs:
     if: failure()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: failure-*-${{ inputs.channel }}*
           path: ${{ runner.temp }}/failures

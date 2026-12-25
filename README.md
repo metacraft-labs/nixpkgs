@@ -57,7 +57,7 @@ still name them. Each one stays at its final tip, which is also tagged
 
 | Attribute | Version | Platforms | Upstream status |
 |---|---|---|---|
-| `reprobuild` (`repro`) | 0.2.6 | x86_64-linux, aarch64-darwin (checked); aarch64-linux, x86_64-darwin (declared) | not submitted: builds with a fork of the Nim compiler |
+| `reprobuild` (`repro`) | newest published release (0.2.36 on 2026-12-25) | x86_64-linux, aarch64-darwin (checked); aarch64-linux (declared) | not submitted: builds with a fork of the Nim compiler |
 | `codetracer` (`ct`) | 25.11.1 | x86_64-linux | not submitted: prebuilt unfree binary |
 | `gosti` (`vm-harness` alias) | 0.1.2 | x86_64-linux, aarch64-darwin | qualified binary package; upstream submission pending |
 | `io-mon` | 0.1.1 | x86_64-linux, aarch64-darwin | qualified binary package; upstream submission pending |
@@ -160,6 +160,22 @@ Why a rebased series and not merges or a patch directory:
 - **One series, many channels.** Carrying packages per channel branch is how
   the delta drifts apart; generating every channel from one series cannot.
 
+### Following releases
+
+[`.github/workflows/follow-releases.yml`](.github/workflows/follow-releases.yml)
+runs **daily at 02:23 UTC**, before the channel sync, and on demand. For each
+package in `channels.json`'s `followReleases` (today `reprobuild`) it runs the
+package's `update.sh` on `metacraft`, builds and smoke-tests the result on
+x86_64-linux, and pushes one `<package>: <old> -> <new>` commit to `metacraft`
+only when that is green. The channel sync then builds it on every channel and
+system before users get it. Only published GitHub releases count: a tag whose
+release run failed is not picked up, and a package never moves to an older
+version.
+
+A failure changes nothing and opens the issue `Release update failed:
+<package>`, which the next good run closes. The usual cause is a release that
+needs a new source input; `update.sh` names it.
+
 ### The automation
 
 [`.github/workflows/sync-channels.yml`](.github/workflows/sync-channels.yml)
@@ -237,7 +253,9 @@ settings.
 ## Maintaining packages
 
 **Releasing a new version** is part of the release (a release is not done
-while a NixOS user cannot get it):
+while a NixOS user cannot get it). `reprobuild` follows its releases by itself
+(see "Following releases"); the steps below are for the other packages, and for
+not waiting until the next daily run:
 
 ```sh
 git clone --depth=20 --branch metacraft https://github.com/metacraft-labs/nixpkgs
@@ -262,7 +280,8 @@ Reprobuild and CodeTracer each have an `update.sh` (also their `passthru.updateS
 Run without a version, it takes the latest published GitHub release.
 `reprobuild/update.sh` copies the release's own build recipe verbatim from
 the tag and regenerates `pins.json` from the tag's `flake.lock`. If a release
-adds a source input the package does not pass yet, it stops and says so.
+adds a source input the package does not pass yet, it stops and says so: map it
+in `pins.json`, or list it under `unusedInputs` if the recipe does not take it.
 
 **Adding a package:** add `pkgs/by-name/<xx>/<name>/package.nix` to
 `metacraft` in its own commit (`<name>: init at <version>`), with a comment
