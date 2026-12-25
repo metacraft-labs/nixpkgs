@@ -1,8 +1,8 @@
-# Synced verbatim from metacraft-labs/reprobuild v0.2.10 (064daf5b154ea6a0758ddb2dcbcbc07685216e44)
+# Synced verbatim from metacraft-labs/reprobuild v0.2.36 (37a109c4e1cf650e6eb79b11d9fadf6e49e64614)
 #   nix/pkgs/by-name/re/reprobuild/nim-fork.nix
 # by ./update.sh. Do not edit here: change it in reprobuild, release, re-run
-# ./update.sh. The default source arguments below are not used by this
-# package; ./package.nix passes every one of them from ./pins.json.
+# ./update.sh. ./package.nix passes the sources from ./pins.json, so their
+# defaults below are not used; only macosToolsSrc keeps its default.
 
 # Builds the metacraft-labs/nim fork (codetracer-nim, Nim 2.3.1 devel) as
 # reprobuild's Nim toolchain, replacing nixpkgs' nim-unwrapped-2.2.4.
@@ -15,7 +15,15 @@
 # the compiler proper): bootstrap a stage-0 `nim` from csources_v3, then compile
 # `compiler/nim.nim` directly. The fork compiler itself imports the CodeTracer
 # trace-writer + stew + results, so those three are vendored under `dist/`
-# exactly where `config/nim.cfg` expects them (`$nim/dist/...`).
+# exactly where the fork's `compiler/nim.cfg` expects them
+# (`$projectpath/../dist/...`). From the revision `flake.nix`'s `nim-fork-src`
+# advanced to on 2026-10-22, the fork's GLOBAL `config/nim.cfg` no longer puts
+# them on the search path, so a program compiled by the installed `nim` never
+# sees them: a project that brings its own nim-stew (CodeTracer's
+# `libs/nim-stew`) would otherwise get two copies and ambiguous symbols.
+# The `forkSrc` default moves with the release snapshot `package.nix`'s `src`
+# names, not independently with `flake.nix`; the `nixpkgs-package-src-sync`
+# check holds those source pins together.
 #
 # THIS IS A PRIVATE HELPER of `pkgs/by-name/re/reprobuild/package.nix`, not a
 # top-level nixpkgs attribute: nixpkgs' by-name resolver auto-exposes only
@@ -41,14 +49,16 @@
   # ── Source pins ────────────────────────────────────────────────────────────
   # Defaults are ordinary nixpkgs fixed-output fetches, so a nixpkgs consumer
   # needs no flake plumbing. reprobuild's flake passes its own inputs here.
-  # Keep every default in step with the corresponding `flake.lock` entry; the
+  # Keep every default in step with the corresponding entry of the
+  # `flake.lock` of package.nix's `src` commit (the flake check
+  # `nixpkgs-package-src-sync` fails otherwise); the
   # `hash` is the fetched tree's NAR hash (set it to `lib.fakeHash` and copy the
   # `got:` line from the resulting build failure when bumping a rev).
   forkSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "nim";
-    rev = "f902ddcb7a29b262385645809aede76834015278";
-    hash = "sha256-DCzEpcXr52up6f4JoyjmxfjrldqVKHVyljHN4EwDQDw=";
+    rev = "197089cda27f656f8010e2b31b40e0e12f3f209b";
+    hash = "sha256-CjOP97SSYvz4N/hdCJyaTX6VE0JjvlKx4gX5skt2Ij4=";
   },
   csourcesSrc ? fetchFromGitHub {
     owner = "nim-lang";
@@ -59,8 +69,8 @@
   traceFormatSrc ? fetchFromGitHub {
     owner = "metacraft-labs";
     repo = "codetracer-trace-format-nim";
-    rev = "051efd22b00ec3b88676fb07755a65c5a4ca8fde";
-    hash = "sha256-+3Q3qbwb2/EiLjzLynPGkXLXMwZBLEV8//KD/OIuAaM=";
+    rev = "31be9a10007c007af429951616c13bc275587c76";
+    hash = "sha256-xEqzwMISwpA/JwzhSKK+TRU67Dj/F7Z8rSwOoYj/Cv4=";
   },
   stewSrc ? fetchFromGitHub {
     owner = "status-im";
@@ -137,13 +147,13 @@ stdenv.mkDerivation {
     runHook preBuild
     export HOME="$TMPDIR"
 
-    echo "[nim-fork] 1/4 bootstrap stage-0 nim from csources_v3"
+    echo "[nim-fork] 1/5 bootstrap stage-0 nim from csources_v3"
     cp -r ${csourcesSrc} csources_v3
     chmod -R u+w csources_v3
     make -C csources_v3 -j"$NIX_BUILD_CORES" CC="$CC"
     test -x bin/nim
 
-    echo "[nim-fork] 2/4 vendor the fork compiler's deps under dist/"
+    echo "[nim-fork] 2/5 vendor the fork compiler's deps under dist/"
     mkdir -p dist
     cp -r ${traceFormatSrc} dist/codetracer-trace-format-nim
     cp -r ${stewSrc}        dist/nim-stew
@@ -184,15 +194,38 @@ stdenv.mkDerivation {
     # `nimpretty/nimpretty.nim.cfg` supplies `--define:nimpretty`, which the
     # source hard-requires ({.error.} without it); `--skipParentCfg` does not
     # suppress a project's own cfg, only parent-directory ones.
-    echo "[nim-fork] 3/4 build nimpretty from the fork (formatter/compiler skew)"
-    ./bin/nim c -d:release \
+    echo "[nim-fork] 3/5 build nimpretty from the fork (formatter/compiler skew)"
+    ./bin/nim c --parallelBuild:"''${NIX_BUILD_CORES:-0}" -d:release \
       --skipUserCfg --skipParentCfg --noNimblePath \
       --warning:BareExcept:off --warning:UnusedImport:off \
       -o:bin/nimpretty nimpretty/nimpretty.nim
     test -x bin/nimpretty
 
-    echo "[nim-fork] 4/4 compile the fork compiler proper (koch-boot-free)"
-    ./bin/nim c -d:release -d:nimKochBootstrap \
+    # `nimsuggest` is the language-server half, and it has to come from the
+    # FORK too: CodeTracer's `traceExpand` / `tracestatic` queries exist only
+    # in the fork's nimsuggest (nixpkgs' 2.2.x one has none), and the real-stack
+    # Nim-tracing suites (PLAT-65) skip with `MISSING-PREREQ SKIP` when
+    # `CODETRACER_NIMSUGGEST` names no such binary. Like nimpretty it links the
+    # fork's compiler modules, so building it from `${forkSrc}` keeps its
+    # analysis in step with the compiler installed next to it.
+    #
+    # `--noNimblePath` is load-bearing: without it nim takes `compiler/...` and
+    # `checksums` from a `~/.nimble/pkgs2/nim-*` install instead of this tree
+    # and the build fails in `checksums/md5.nim`. The dist/ trees the compiler
+    # imports are listed by `nimsuggest/nimsuggest.nim.cfg` itself. Built with
+    # the stage-0 compiler and BEFORE it is replaced, for the same reason as
+    # nimpretty above.
+    echo "[nim-fork] 4/5 build nimsuggest from the fork (trace queries)"
+    ./bin/nim c --parallelBuild:"''${NIX_BUILD_CORES:-0}" -d:release \
+      --skipUserCfg --skipParentCfg --noNimblePath \
+      --warning:BareExcept:off --warning:UnusedImport:off \
+      --passC:-I${zstd.dev}/include \
+      --passL:-L${zstd.out}/lib \
+      -o:bin/nimsuggest nimsuggest/nimsuggest.nim
+    test -x bin/nimsuggest
+
+    echo "[nim-fork] 5/5 compile the fork compiler proper (koch-boot-free)"
+    ./bin/nim c --parallelBuild:"''${NIX_BUILD_CORES:-0}" -d:release -d:nimKochBootstrap \
       --skipUserCfg --skipParentCfg --noNimblePath \
       --warning:BareExcept:off --warning:UnusedImport:off \
       --passC:-I${zstd.dev}/include \
@@ -209,8 +242,22 @@ stdenv.mkDerivation {
     runHook preInstall
     mkdir -p "$out"
     # Ship a faithful Nim installation tree: the compiler + stdlib + config +
-    # the vendored dist/ deps that config/nim.cfg references on every compile.
+    # the vendored dist/ deps. The compiled `nim` does not read dist/ at run
+    # time, and the global config/nim.cfg of the forks this file is built from
+    # since the 2026-10-22 advance does not list it; it is shipped so a
+    # program built against this installation with an explicit
+    # `$nim/dist/...` path (the fork's `testament/testament.nim.cfg` uses that
+    # form) still finds the copies the compiler was built with.
     cp -r bin lib config dist "$out/"
+    # nimsuggest goes in libexec/, NOT bin/: a shell that puts `bin/` on PATH
+    # would otherwise replace its stock nimsuggest by this one, and the fork's
+    # crashes under CodeTracer's root `config.nims` (heap-dependent; see the
+    # header of codetracer's ci/test/nimsuggest-check.sh), which would turn that
+    # lint canary into a quarantine. Consumers that want the trace queries name
+    # the binary (CODETRACER_NIMSUGGEST). `libexec/` is a sibling of `bin/`, so
+    # the exe-relative `../lib` and `../config` lookups still resolve.
+    mkdir -p "$out/libexec"
+    mv "$out/bin/nimsuggest" "$out/libexec/nimsuggest"
     ${lib.optionalString stdenv.hostPlatform.isLinux ''
       # Linux: nim dlopens libpcre/libzstd by soname, so bake the store lib dirs
       # into the compiler's RUNPATH (dontPatchELF above keeps this from being
@@ -220,6 +267,8 @@ stdenv.mkDerivation {
       # Linux, so nothing else will give it a RUNPATH, and it links the same
       # compiler modules `nim` does.
       patchelf --set-rpath "${lib.makeLibraryPath runtimeLibs}" "$out/bin/nimpretty"
+      # nimsuggest dlopens libpcre by soname as well, so it needs the same.
+      patchelf --set-rpath "${lib.makeLibraryPath runtimeLibs}" "$out/libexec/nimsuggest"
     ''}
     ${lib.optionalString stdenv.hostPlatform.isDarwin ''
       # Darwin: the Mach-O equivalent — add each dependency's store lib dir as an
@@ -235,6 +284,7 @@ stdenv.mkDerivation {
         ]
       }; do
         install_name_tool -add_rpath "$libdir" "$out/bin/nim" || true
+        install_name_tool -add_rpath "$libdir" "$out/libexec/nimsuggest" || true
       done
     ''}
     # Prune dev-only dangling symlinks from the vendored dist/ trees.
@@ -242,6 +292,20 @@ stdenv.mkDerivation {
     "$out/bin/nim" --version
     runHook postInstall
   '';
+
+  # The source arguments as given, read back by reprobuild's flake check
+  # `nixpkgs-package-src-sync` to compare the defaults with `flake.lock`.
+  passthru.sources = {
+    inherit
+      forkSrc
+      csourcesSrc
+      traceFormatSrc
+      stewSrc
+      resultsSrc
+      checksumsSrc
+      nimonySrc
+      ;
+  };
 
   meta = {
     description = "metacraft-labs/nim fork (Nim 2.3.1 devel) — reprobuild toolchain";
