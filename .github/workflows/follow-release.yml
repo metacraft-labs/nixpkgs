@@ -79,8 +79,8 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/channel_push_key
           chmod 600 ~/.ssh/channel_push_key
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/channel_push_key -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
+          install -m 600 scripts/known_hosts ~/.ssh/known_hosts
+          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/channel_push_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null" >> "$GITHUB_ENV"
       - id: push
         run: scripts/sync.sh push-series
         env:
