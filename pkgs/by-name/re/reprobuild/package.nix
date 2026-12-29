@@ -13,6 +13,8 @@
 #   pcre.nix      PCRE 8.45 for the Nim fork, which nixpkgs no longer has;
 #   pins.json     the release tag and every source it builds from, taken from
 #                 the tag's flake.lock (and RunQuota's), with fixed-output hashes;
+#   clang-23-size-t-pointers.patch
+#                 a fix 0.2.36 lacks, applied to that release alone (see below);
 #   update.sh     regenerates reprobuild.nix, nim-fork.nix and pins.json for a
 #                 release.
 #
@@ -75,6 +77,18 @@ in
         tag = "v${finalAttrs.version}";
         inherit (pins.src) hash;
       };
+
+      # Clang 23 rejects two files of 0.2.36 on Darwin: they pass C an
+      # `unsigned long long *` where it declares `size_t *`. The patch is the
+      # part of reprobuild commit 4796059c92811f88b4ce7dad607417b0843301e8 that
+      # applies to this release. Releases that contain that commit do not need
+      # it, so the version test drops the patch on update; delete the file and
+      # this block then.
+      patches =
+        (previousAttrs.patches or [ ])
+        ++ lib.optional (
+          stdenv.hostPlatform.isDarwin && finalAttrs.version == "0.2.36"
+        ) ./clang-23-size-t-pointers.patch;
 
       # librepro_monitor_shim.so is LD_PRELOADed into every process a build
       # runs, including the host's own compilers under
